@@ -297,78 +297,86 @@ class UWEnhancedMomentumIndicator(BaseTradingIndicator):
                 )
                 return dynamic_stop_loss
 
-        # Fallback to Alpaca API for stocks under $3 if ATR not available
+        # Fallback to market-data bars for stocks under $3 if ATR not available
         if enter_price >= cls.max_stock_price_for_penny_treatment:
             return default_stop_loss
 
-        if not cls._alpaca_api_key or not cls._alpaca_api_secret:
-            return default_stop_loss
-
         try:
-            today = datetime.now(timezone.utc).date()
-            start_time = datetime.combine(today, datetime.min.time()).replace(
-                tzinfo=timezone.utc
-            )
-            start_iso = start_time.strftime("%Y-%m-%dT%H:%M:%SZ")
+            from app.src.common.market_data_client import MarketDataClient, use_tradier
 
-            url = f"{cls._alpaca_base_url}"
-            params = {
-                "symbols": ticker,
-                "timeframe": "1Min",
-                "start": start_iso,
-                "limit": 1000,
-                "adjustment": "raw",
-                "feed": "sip",
-                "sort": "asc",
-            }
-            headers = {
-                "accept": "application/json",
-                "APCA-API-KEY-ID": cls._alpaca_api_key,
-                "APCA-API-SECRET-KEY": cls._alpaca_api_secret,
-            }
-
-            # Use shared session for efficiency
-            if cls._alpaca_session is None or cls._alpaca_session.closed:
-                cls._alpaca_session = aiohttp.ClientSession()
-
-            async with cls._alpaca_session.get(
-                url,
-                params={k: str(v) for k, v in params.items()},
-                headers=headers,
-                timeout=aiohttp.ClientTimeout(total=10),
-            ) as response:
-                if response.status != 200:
+            bars = []
+            if use_tradier():
+                bars_data = await MarketDataClient.get_market_data(ticker, limit=1000)
+                if bars_data:
+                    bars = bars_data.get("bars", {}).get(ticker, [])
+            else:
+                if not cls._alpaca_api_key or not cls._alpaca_api_secret:
                     return default_stop_loss
 
-                data = await response.json()
-                bars_dict = data.get("bars", {})
-                bars = bars_dict.get(ticker, [])
-
-                if not bars or len(bars) < 5:
-                    return default_stop_loss
-
-                high_low_ranges = []
-                for bar in bars:
-                    if isinstance(bar, dict):
-                        high = bar.get("h")
-                        low = bar.get("l")
-                        if high is not None and low is not None:
-                            high, low = float(high), float(low)
-                            if high > 0 and low > 0:
-                                high_low_ranges.append((high - low) / low * 100)
-
-                if not high_low_ranges:
-                    return default_stop_loss
-
-                avg_volatility = sum(high_low_ranges) / len(high_low_ranges)
-                dynamic_stop_loss = -2.5 - (avg_volatility * 0.5)
-                dynamic_stop_loss = max(-7.0, min(-3.5, dynamic_stop_loss))
-
-                logger.info(
-                    f"Dynamic stop loss for {ticker}: {dynamic_stop_loss:.2f}% "
-                    f"(volatility: {avg_volatility:.2f}%, price: ${enter_price:.2f})"
+                today = datetime.now(timezone.utc).date()
+                start_time = datetime.combine(today, datetime.min.time()).replace(
+                    tzinfo=timezone.utc
                 )
-                return dynamic_stop_loss
+                start_iso = start_time.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+                url = f"{cls._alpaca_base_url}"
+                params = {
+                    "symbols": ticker,
+                    "timeframe": "1Min",
+                    "start": start_iso,
+                    "limit": 1000,
+                    "adjustment": "raw",
+                    "feed": "sip",
+                    "sort": "asc",
+                }
+                headers = {
+                    "accept": "application/json",
+                    "APCA-API-KEY-ID": cls._alpaca_api_key,
+                    "APCA-API-SECRET-KEY": cls._alpaca_api_secret,
+                }
+
+                # Use shared session for efficiency
+                if cls._alpaca_session is None or cls._alpaca_session.closed:
+                    cls._alpaca_session = aiohttp.ClientSession()
+
+                async with cls._alpaca_session.get(
+                    url,
+                    params={k: str(v) for k, v in params.items()},
+                    headers=headers,
+                    timeout=aiohttp.ClientTimeout(total=10),
+                ) as response:
+                    if response.status != 200:
+                        return default_stop_loss
+
+                    data = await response.json()
+                    bars_dict = data.get("bars", {})
+                    bars = bars_dict.get(ticker, [])
+
+            if not bars or len(bars) < 5:
+                return default_stop_loss
+
+            high_low_ranges = []
+            for bar in bars:
+                if isinstance(bar, dict):
+                    high = bar.get("h")
+                    low = bar.get("l")
+                    if high is not None and low is not None:
+                        high, low = float(high), float(low)
+                        if high > 0 and low > 0:
+                            high_low_ranges.append((high - low) / low * 100)
+
+            if not high_low_ranges:
+                return default_stop_loss
+
+            avg_volatility = sum(high_low_ranges) / len(high_low_ranges)
+            dynamic_stop_loss = -2.5 - (avg_volatility * 0.5)
+            dynamic_stop_loss = max(-7.0, min(-3.5, dynamic_stop_loss))
+
+            logger.info(
+                f"Dynamic stop loss for {ticker}: {dynamic_stop_loss:.2f}% "
+                f"(volatility: {avg_volatility:.2f}%, price: ${enter_price:.2f})"
+            )
+            return dynamic_stop_loss
 
         except Exception as e:
             logger.warning(f"Error calculating dynamic stop loss for {ticker}: {e}")
