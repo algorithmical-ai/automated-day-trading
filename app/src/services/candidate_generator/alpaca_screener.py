@@ -62,6 +62,15 @@ class AlpacaScreenerService(metaclass=SingletonMeta):
         Returns:
             List of ticker symbols
         """
+        from app.src.common.market_data_client import MarketDataClient, use_tradier
+
+        if use_tradier():
+            return await MarketDataClient.get_most_actives(top=top, by=by)
+        return await self._get_most_actives_from_alpaca(top=top, by=by)
+
+    async def _get_most_actives_from_alpaca(
+        self, top: int = 10, by: str = "volume"
+    ) -> List[str]:
         try:
             url = f"{ALPACA_SCREENER_BASE_URL}/most-actives"
             params = {
@@ -104,6 +113,13 @@ class AlpacaScreenerService(metaclass=SingletonMeta):
         Returns:
             Dict with "gainers" and "losers" lists of ticker symbols
         """
+        from app.src.common.market_data_client import MarketDataClient, use_tradier
+
+        if use_tradier():
+            return await MarketDataClient.get_movers(top=top)
+        return await self._get_movers_from_alpaca(top=top)
+
+    async def _get_movers_from_alpaca(self, top: int = 10) -> Dict[str, List[str]]:
         try:
             url = f"{ALPACA_SCREENER_BASE_URL}/movers"
             params = {"top": top}

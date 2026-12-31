@@ -91,6 +91,17 @@ class AlpacaClient:
     @classmethod
     async def quote(cls, ticker: str) -> Optional[Dict[str, Any]]:
         """
+        Get latest quote for a ticker.
+
+        Routes through MarketDataClient (Tradier by default).
+        """
+        from app.src.common.market_data_client import MarketDataClient
+
+        return await MarketDataClient.quote(ticker)
+
+    @classmethod
+    async def _quote_from_alpaca(cls, ticker: str) -> Optional[Dict[str, Any]]:
+        """
         Get latest quote for a ticker from Alpaca API.
 
         Retries up to 3 times with 2 second timeout per retry.
@@ -207,6 +218,19 @@ class AlpacaClient:
 
     @classmethod
     async def get_market_data(
+        cls, ticker: str, limit: int = 50
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Get historical bars for a ticker.
+
+        Routes through MarketDataClient (Tradier by default).
+        """
+        from app.src.common.market_data_client import MarketDataClient
+
+        return await MarketDataClient.get_market_data(ticker, limit=limit)
+
+    @classmethod
+    async def _get_market_data_from_alpaca(
         cls, ticker: str, limit: int = 50
     ) -> Optional[Dict[str, Any]]:
         """
@@ -584,6 +608,17 @@ class AlpacaClient:
     @classmethod
     async def clock(cls) -> Dict[str, Any]:
         """
+        Get market clock status.
+
+        Routes through MarketDataClient (Tradier by default).
+        """
+        from app.src.common.market_data_client import MarketDataClient
+
+        return await MarketDataClient.clock()
+
+    @classmethod
+    async def _clock_from_alpaca(cls) -> Dict[str, Any]:
+        """
         Get market clock status with retry logic for rate limits and caching
 
         Returns:
@@ -693,13 +728,23 @@ class AlpacaClient:
         """
         if DEBUG_DAY_TRADING:
             return True
-        clock = await cls.clock()
-        if not clock:
-            return False
-        return clock.get("is_open", False)
+        from app.src.common.market_data_client import MarketDataClient
+
+        return await MarketDataClient.is_market_open()
 
     @classmethod
     async def is_shortable(cls, ticker: str) -> bool:
+        """
+        Check if a ticker is shortable.
+
+        Routes through MarketDataClient (Tradier ETB by default).
+        """
+        from app.src.common.market_data_client import MarketDataClient
+
+        return await MarketDataClient.is_shortable(ticker)
+
+    @classmethod
+    async def _is_shortable_from_alpaca(cls, ticker: str) -> bool:
         """
         Check if a ticker is shortable by querying the Alpaca assets API.
 

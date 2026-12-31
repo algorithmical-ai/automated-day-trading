@@ -385,8 +385,10 @@ heroku config:set AWS_ACCESS_KEY_ID=your_key
 heroku config:set AWS_SECRET_ACCESS_KEY=your_secret
 heroku config:set AWS_DEFAULT_REGION=us-east-1
 heroku config:set UW_API_TOKEN=your_uw_token  # Optional, for UW-Enhanced indicator (when enabled)
-heroku config:set REAL_TRADE_API_KEY=your_alpaca_key  # For Alpaca API
+heroku config:set REAL_TRADE_API_KEY=your_alpaca_key  # For Alpaca API fallback
 heroku config:set REAL_TRADE_SECRET_KEY=your_alpaca_secret
+heroku config:set MARKET_DATA_PROVIDER=tradier  # default; set alpaca to use Alpaca market data
+heroku config:set TRADIER_API_KEY=your_tradier_production_token  # Required when MARKET_DATA_PROVIDER=tradier
 ```
 
 3. Deploy:
@@ -414,10 +416,17 @@ The web process (`web.py`) automatically starts both the MCP server and trading 
 - `AWS_SECRET_ACCESS_KEY`: AWS secret key for DynamoDB
 - `AWS_DEFAULT_REGION`: AWS region (default: us-east-1)
 
+### Market data
+
+- `MARKET_DATA_PROVIDER`: `tradier` (default) or `alpaca`. Live quotes, bars, clock, screener, and shortability use this backend.
+- `TRADIER_API_KEY`: Tradier production API token. Required when `MARKET_DATA_PROVIDER=tradier`. Market data is read from `https://api.tradier.com/v1/markets/*`.
+- `TRADIER_ACCOUNT_ID`: Not required for market-data calls. Present for platform consistency with account-scoped Tradier APIs.
+- `SCREENER_UNIVERSE`: Optional comma-separated tickers used to build most-actives/gainers/losers from Tradier quotes (Tradier has no Alpaca-style screener endpoint).
+
 ### Optional
 
 - `UW_API_TOKEN`: Unusual Whales API token (required for UW-Enhanced indicator)
-- `REAL_TRADE_API_KEY`: Alpaca API key (for fallback ATR calculations)
+- `REAL_TRADE_API_KEY`: Alpaca API key (required only when `MARKET_DATA_PROVIDER=alpaca`)
 - `REAL_TRADE_SECRET_KEY`: Alpaca API secret key
 - `WEBHOOK_URL`: Comma-separated list of webhook URLs for trade notifications
 - `DEBUG_DAY_TRADING`: Set to "true" to force market clock to always return open (for testing)

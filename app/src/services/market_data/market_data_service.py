@@ -106,6 +106,11 @@ class MarketDataService:
                 )
                 return cached_result, cached_reason
 
+        from app.src.common.market_data_client import use_tradier
+
+        if use_tradier():
+            return await cls._check_ticker_shortable_tradier(ticker, indicator, now)
+
         api_key = os.environ.get("REAL_TRADE_API_KEY", "")
         api_secret = os.environ.get("REAL_TRADE_SECRET_KEY", "")
 
@@ -273,6 +278,55 @@ class MarketDataService:
         result = (True, "Max retries exceeded, assuming shortable")
         cls._shortability_cache[ticker] = (*result, now)
         cls._is_shortable_local_cache[ticker] = True
+        return result
+
+    @classmethod
+    async def _check_ticker_shortable_tradier(
+        cls, ticker: str, indicator: Optional[str], now: datetime
+    ) -> Tuple[bool, str]:
+        """
+        Shortability via Tradier ETB list (GET /v1/markets/etb).
+
+        Tradier has no per-symbol Alpaca-style /v2/assets lookup. If the ETB
+        request fails, fail open so revoked Alpaca live keys cannot block shorts.
+        """
+        from app.src.common.market_data_client import MarketDataClient
+
+        try:
+            flags = await MarketDataClient.get_asset_flags(ticker)
+        except Exception as e:
+            logger.warning(
+                f"Tradier shortability check failed for {ticker}: {e}; assuming shortable"
+            )
+            result = (True, f"Tradier shortability error, assuming shortable: {e}")
+            cls._shortability_cache[ticker] = (*result, now)
+            cls._is_shortable_local_cache[ticker] = True
+            return result
+
+        tradable = bool(flags.get("tradable", True))
+        shortable = bool(flags.get("shortable", True))
+        easy_to_borrow = bool(flags.get("easy_to_borrow", shortable))
+        source = flags.get("source", "tradier")
+
+        if not tradable:
+            result = (False, f"{ticker} is not tradable ({source})")
+        elif not shortable:
+            result = (False, f"{ticker} is not shortable ({source})")
+        else:
+            if not easy_to_borrow:
+                logger.warning(f"{ticker} is shortable but not easy to borrow")
+            result = (True, f"{ticker} is shortable ({source})")
+
+        cls._shortability_cache[ticker] = (*result, now)
+        cls._is_shortable_local_cache[ticker] = result[0]
+        if indicator:
+            from app.src.db.dynamodb_client import DynamoDBClient
+
+            await DynamoDBClient.log_inactive_ticker_reason(
+                ticker=ticker,
+                indicator=indicator,
+                is_shortable=result[0],
+            )
         return result
 
     @classmethod

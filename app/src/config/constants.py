@@ -14,6 +14,11 @@ PROJECT_ROOT = APP_DIR.parent.parent
 env_path = PROJECT_ROOT / ".env"
 load_dotenv(dotenv_path=env_path, override=True)
 
+# Market data backend: tradier (default) or alpaca
+MARKET_DATA_PROVIDER = os.getenv("MARKET_DATA_PROVIDER", "tradier").strip().lower()
+TRADIER_API_KEY = os.getenv("TRADIER_API_KEY", "")
+TRADIER_ACCOUNT_ID = os.getenv("TRADIER_ACCOUNT_ID", "")
+
 DEBUG_DAY_TRADING = os.environ.get("DEBUG_DAY_TRADING", False)
 if isinstance(DEBUG_DAY_TRADING, str):
     if DEBUG_DAY_TRADING.lower() == "true":
